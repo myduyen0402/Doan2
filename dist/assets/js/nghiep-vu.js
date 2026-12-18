@@ -7,6 +7,8 @@
   function user(data) { const u = current(data); if (!u) throw new E('Vui lòng đăng nhập bằng tài khoản đang hoạt động.', 'AUTH'); return u; }
   function admin(data) { const u = user(data); if (u.vaiTro !== 'admin') throw new E('Tài khoản này không có quyền quản trị.', 'FORBIDDEN'); return u; }
   function video(data, id, publicOnly = true) { const v = data.Video.find(v => v.maVideo === id); if (!v || (publicOnly && v.trangThai !== 'HIEN_THI')) throw new E('Video không tồn tại hoặc hiện không khả dụng.', 'NOT_FOUND'); return v; }
+  const labels = Object.freeze({CHO_DUYET:'Chờ duyệt',HIEN_THI:'Đã duyệt · Công khai',TU_CHOI:'Từ chối',AN:'Đang ẩn'});
+  V.nhanTrangThaiVideo = status => labels[status] || 'Không xác định';
   function owned(data, id) { const u = user(data), v = video(data, id, false); if (!data.Kenh.some(k => k.maKenh === v.maKenh && k.maNguoiDung === u.maNguoiDung)) throw new E('Bạn chỉ được quản lý video thuộc kênh của mình.', 'FORBIDDEN'); return v; }
   function imageOK(value) { return value === '' || (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(value) && value.length <= 1400000) || /^assets\/img\/[a-z0-9-]+\.svg$/.test(value); }
   function validateVideo(input) {
@@ -136,6 +138,8 @@
     },
     sua(id, input) { return K.giaoDich(data => { const v = owned(data,id), info = validateVideo(input); Object.assign(v,info,{tuDongTieuDe:false}); return id; }); },
     xoa(id) { const v=owned(K.doc(),id);const result=K.giaoDich(data => { owned(data,id); cascade(data,id); });V.KhoTepVideo.xoa(v.maTep||id).catch(()=>{});return result; },
+    guiLai(id) { return K.giaoDich(data => { const v=owned(data,id); if(v.trangThai!=='TU_CHOI') throw new E('Chỉ gửi lại được video đã bị từ chối.', 'CONFLICT'); v.trangThai='CHO_DUYET'; return id; }); },
+    kiemTraXemTruoc(id, mode, data=K.doc()) { return mode==='duyet' ? (admin(data),video(data,id,false)) : owned(data,id); },
     moXem(id) { return K.giaoDich(data => { const v = video(data,id); v.luotXem += 1; const u = current(data); if (u) { const row = data.LichSuXem.find(r => r.maNguoiDung === u.maNguoiDung && r.maVideo === id); if (row) row.thoiGianXem = V.bayGio(); else data.LichSuXem.push({maLichSu:V.maMoi('LS'),maNguoiDung:u.maNguoiDung,maVideo:id,thoiGianXem:V.bayGio()}); } return v.luotXem; }); },
     luuTienDo(id, seconds) { if (!Number.isFinite(seconds) || seconds < 0) return; return K.giaoDich(data => { const u = user(data); video(data,id); const row = data.LichSuXem.find(r => r.maNguoiDung === u.maNguoiDung && r.maVideo === id); if (row) row.tienDoXem = seconds; }); }
   };
@@ -151,7 +155,7 @@
       }
       const id = V.maMoi('VD');
       if (!info.anhThuNho && source.kieuPhat === 'NHUNG') info.anhThuNho = V.anhBiaYouTube(source.duongDanVideo);
-      data.Video.push({maVideo:id,maKenh:channel.maKenh,...info,...source,luotXem:0,ngayDang:V.bayGio(),trangThai:'HIEN_THI'});
+      data.Video.push({maVideo:id,maKenh:channel.maKenh,...info,...source,luotXem:0,ngayDang:V.bayGio(),trangThai:'CHO_DUYET'});
       return id;
     }); }
   V.XuLyTuongTac = {
@@ -171,7 +175,15 @@
   };
   V.XuLyQuanTri = {
     kiemTra() { return admin(K.doc()); },
-    video(id, action) { return K.giaoDich(data => { admin(data); const v = video(data,id,false); if (action === 'xoa') cascade(data,id); else if (action === 'an') v.trangThai = 'AN'; else if (action === 'hien') v.trangThai = 'HIEN_THI'; else throw new E('Thao tác video không hợp lệ.'); }); },
+    video(id, action) { return K.giaoDich(data => {
+      admin(data); const v=video(data,id,false);
+      if(action==='xoa'){cascade(data,id);return;}
+      const transitions={duyet:['CHO_DUYET','HIEN_THI'],tuChoi:['CHO_DUYET','TU_CHOI'],an:['HIEN_THI','AN'],hien:['AN','HIEN_THI']};
+      if(!Object.hasOwn(transitions,action)) throw new E('Thao tác video không hợp lệ.', 'VALIDATION');
+      const [from,to]=transitions[action];
+      if(v.trangThai!==from) throw new E('Trạng thái video đã thay đổi hoặc không cho phép thao tác này.', 'CONFLICT');
+      v.trangThai=to;
+    }); },
     taiKhoan(id) { return K.giaoDich(data => { const a = admin(data), u = data.NguoiDung.find(u => u.maNguoiDung === id); if (!u) throw new E('Tài khoản không còn tồn tại.', 'NOT_FOUND'); if (a.maNguoiDung === id) throw new E('Không thể tự khóa tài khoản quản trị đang đăng nhập.', 'FORBIDDEN'); u.trangThai = u.trangThai === 'HOAT_DONG' ? 'NGUNG_HOAT_DONG' : 'HOAT_DONG'; }); },
     binhLuan(id) { return K.giaoDich(data => { admin(data); if (!data.BinhLuan.some(r => r.maBinhLuan === id)) throw new E('Bình luận không còn tồn tại.', 'NOT_FOUND'); data.BinhLuan = data.BinhLuan.filter(r => r.maBinhLuan !== id); }); },
     thongKe() { const data = K.doc(); admin(data); return {taiKhoan:data.NguoiDung.length,video:data.Video.length,binhLuan:data.BinhLuan.length,luotThich:data.TuongTac.filter(r => r.loaiTuongTac === 'THICH').length,luotXem:data.Video.reduce((sum,v) => sum + v.luotXem,0)}; }

@@ -36,7 +36,7 @@
     }
     if (owners.size !== data.NguoiDung.length) throw new Error('Thiếu kênh của tài khoản.');
     for (const video of data.Video) {
-      if (!hasChannel(video.maKenh) || !['HIEN_THI','AN'].includes(video.trangThai) || !['TRUC_TUYEN','CUC_BO'].includes(video.loaiNguon) || !['MP4','NHUNG'].includes(video.kieuPhat) || !Number.isInteger(video.luotXem) || video.luotXem < 0) throw new Error('Sai thông tin video.');
+      if (!hasChannel(video.maKenh) || !['CHO_DUYET','HIEN_THI','TU_CHOI','AN'].includes(video.trangThai) || !['TRUC_TUYEN','CUC_BO'].includes(video.loaiNguon) || !['MP4','NHUNG'].includes(video.kieuPhat) || !Number.isInteger(video.luotXem) || video.luotXem < 0) throw new Error('Sai thông tin video.');
       for (const key of ['tieuDe','moTa','duongDanVideo','anhThuNho','danhMuc','ngayDang','tenTepGoc']) if (typeof video[key] !== 'string') throw new Error('Thiếu thông tin video.');
       if (video.duongDanVideo.startsWith('blob:') || (video.loaiNguon === 'CUC_BO' && video.duongDanVideo !== '')) throw new Error('URL cục bộ không được lưu lâu dài.');
     }

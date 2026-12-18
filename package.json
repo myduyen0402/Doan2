@@ -1,0 +1,11 @@
+{
+  "name": "videoshare-do-an",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Website tĩnh chia sẻ và phát video, HTML CSS JavaScript và LocalStorage",
+  "scripts": {
+    "test": "node --test tests/nghiep-vu.test.cjs",
+    "check": "node tests/kiem-tra-tep.cjs"
+  },
+  "engines": {"node": ">=18"}
+}
