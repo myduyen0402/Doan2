@@ -1,7 +1,7 @@
 (function(g){
   'use strict';const V=g.VideoShare,U=V.UI,h=U.h;V.trang=V.trang||{};
   V.trang.watch=function(){
-    const main=document.getElementById('noi-dung'),params=new URLSearchParams(g.location.search),id=params.get('id'),review=params.get('review')==='1',preview=review||params.get('preview')==='1';let blob=null,native=null,editing=null,draftText='',lastProgress=0,progressProblem=false;
+    const main=document.getElementById('noi-dung'),params=new URLSearchParams(g.location.search),id=params.get('id'),review=params.get('review')==='1',fromQueue=review&&params.get('tu')==='hang-cho',preview=review||params.get('preview')==='1';let blob=null,native=null,editing=null,draftText='',lastProgress=0,progressProblem=false;
     function context(){const data=V.KhoDuLieu.doc(),video=data.Video.find(v=>v.maVideo===id),user=V.XuLyTaiKhoan.hienTai(data),channel=video&&data.Kenh.find(k=>k.maKenh===video.maKenh),own=!!user&&channel?.maNguoiDung===user.maNguoiDung;return{data,video,user,channel,own};}
     let mediaGeneration=0;
     function stopMedia(){mediaGeneration++;const old=native;native=null;if(old){old.pause();old.removeAttribute('src');old.load();}if(blob){URL.revokeObjectURL(blob);blob=null;}}
@@ -43,7 +43,16 @@
       document.title=video.tieuDe+' · VideoShare';const following=user&&data.DangKyKenh.some(r=>r.maNguoiDung===user.maNguoiDung&&r.maKenh===channel.maKenh),subCount=data.DangKyKenh.filter(r=>r.maKenh===channel.maKenh).length;
       const subscribe=own?h('a',{class:'button',href:U.url('tai-khoan.html'),text:'Kênh của bạn'}):U.button(following?'Đã đăng ký':'Đăng ký',async()=>{if(!U.requireLogin())return;try{const latest=context(),on=latest.data.DangKyKenh.some(r=>r.maNguoiDung===latest.user.maNguoiDung&&r.maKenh===channel.maKenh);if(on&&!await U.confirm('Hủy đăng ký kênh?',channel.tenKenh,'Hủy đăng ký'))return;if(on)V.XuLyKenh.huy(channel.maKenh);else V.XuLyKenh.dangKy(channel.maKenh);renderMeta();}catch(e){U.actionError(e);}},!following);
       if(!own)subscribe.setAttribute('aria-pressed',String(!!following));
-      meta.replaceChildren(h('h1',{class:'watch-title',text:video.tieuDe}),...(preview?[h('p',{class:'notice',text:(review?'Xem để duyệt · ':'Xem trước video cá nhân · ')+V.nhanTrangThaiVideo(video.trangThai)+'. Lượt mở và lịch sử không tăng trong chế độ này.'})]:[]),h('div',{class:'watch-channel-row'},h('a',{class:'channel-link',href:U.url('kenh.html',{id:channel.maKenh})},U.avatar(channel.tenKenh,channel.anhDaiDien),h('div',{},h('p',{text:channel.tenKenh}),h('p',{class:'muted small',text:U.number(subCount)+' người đăng ký mô phỏng'}))),preview?h('a',{class:'button',href:review?U.url('admin/index.html',{muc:'video',trangThai:'CHO_DUYET'}):U.url('video-cua-toi.html'),text:review?'Về Quản lý video':'Về Video của tôi'}):subscribe));
+      meta.replaceChildren(h('h1',{class:'watch-title',text:video.tieuDe}),...(preview?[h('p',{class:'notice',text:(review?'Xem để duyệt · ':'Xem trước video cá nhân · ')+V.nhanTrangThaiVideo(video.trangThai)+'. Lượt mở và lịch sử không tăng trong chế độ này.'})]:[]),h('div',{class:'watch-channel-row'},h('a',{class:'channel-link',href:U.url('kenh.html',{id:channel.maKenh})},U.avatar(channel.tenKenh,channel.anhDaiDien),h('div',{},h('p',{text:channel.tenKenh}),h('p',{class:'muted small',text:U.number(subCount)+' người đăng ký mô phỏng'}))),preview?h('a',{class:'button',href:fromQueue?U.url('admin/duyet-video.html'):review?U.url('admin/index.html',{muc:'video',trangThai:'CHO_DUYET'}):U.url('video-cua-toi.html'),text:fromQueue?'Về hàng chờ duyệt':review?'Về Quản lý video':'Về Video của tôi'}):subscribe));
+      if(fromQueue&&video.trangThai==='CHO_DUYET'){
+        async function decide(action,label,summary){
+          if(!await U.confirm(label+' video?',video.tieuDe,label))return;
+          try{V.XuLyQuanTri.video(id,action);renderMeta();U.toast(summary);}catch(e){U.actionError(e);}
+        }
+        meta.append(h('div',{class:'watch-actions','aria-label':'Thao tác duyệt video'},
+          U.button('Duyệt',()=>decide('duyet','Duyệt','Đã duyệt. Video đã công khai.'),true),
+          U.button('Từ chối',()=>decide('tuChoi','Từ chối','Đã từ chối video.'))));
+      }
       if(!preview){const actions=h('div',{class:'watch-actions'});for(const[type,label,ico]of[['THICH','Thích','like'],['KHONG_THICH','Không thích','dislike'],['XEM_SAU','Xem sau','clock']]){const on=!!user&&data.TuongTac.some(r=>r.maNguoiDung===user.maNguoiDung&&r.maVideo===id&&r.loaiTuongTac===type),count=data.TuongTac.filter(r=>r.maVideo===id&&r.loaiTuongTac===type).length;const b=U.button('',()=>{if(!U.requireLogin())return;try{if(type==='XEM_SAU')V.XuLyTuongTac.xemSau(id);else V.XuLyTuongTac.danhGia(id,type);renderMeta();}catch(e){U.actionError(e);}});b.replaceChildren(U.icon(ico),h('span',{text:type==='XEM_SAU'?(on?'Đã lưu':'Xem sau'):label+' '+U.number(count)}));b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(on));actions.append(b);}meta.append(actions);}
       meta.append(h('div',{class:'description-box'},h('p',{class:'small',text:U.number(video.luotXem)+' lượt mở mô phỏng · '+U.date(video.ngayDang)+' · '+video.danhMuc}),h('details',{},h('summary',{text:'Mô tả video'}),h('p',{class:'pre-wrap',text:video.moTa||'Video chưa có mô tả.'}))));
     }

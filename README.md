@@ -36,7 +36,7 @@ Bộ mẫu gồm **50 video từ kênh Việt**, chia đều 10 danh mục: Âm 
 
 Để chọn lại bộ mẫu: chạy `node scripts/thu-thap-video-viet.cjs` (tiếp tục danh sách hiện có), chạy `node scripts/kiem-tra-phat-nhung.cjs` để thử phát nhúng thật, sau đó `node scripts/cap-nhat-video-mau.cjs` để cập nhật file dữ liệu. Có thể tiếp tục sửa trực tiếp các dòng `movie(...)` trong `du-lieu-mau.js`.
 
-Trang chủ, tìm kiếm không dấu và lọc danh mục; xem kênh; phát video nhúng/MP4; đăng ký/đăng nhập; Like/Dislike, bình luận, xem sau; đăng ký/hủy kênh; lịch sử và video đã thích; tải MP4 mô phỏng; sửa/xóa video cá nhân; cập nhật hồ sơ và kênh; Admin ẩn/hiện/xóa video, khóa/mở tài khoản, xóa bình luận, xem thống kê.
+Trang chủ, tìm kiếm không dấu và lọc danh mục; xem kênh; phát video nhúng/MP4; đăng ký/đăng nhập; Like/Dislike, bình luận, xem sau; đăng ký/hủy kênh; lịch sử và video đã thích; tải MP4 mô phỏng; sửa/xóa video cá nhân; cập nhật hồ sơ và kênh; Admin duyệt hoặc từ chối video ở trang Duyệt video, xóa video ở trang Video, khóa/mở tài khoản, xóa bình luận, xem thống kê.
 
 ## Dữ liệu và giới hạn
 
@@ -58,11 +58,11 @@ Video YouTube được nhúng và phát ngay trên trang xem; URL nguồn hiển
 
 Nếu có Node.js từ phiên bản 18: chạy `npm test` và `npm run check` trong thư mục dự án. Không cần npm install để chạy website hoặc bộ kiểm thử này.
 
-26 kiểm thử nghiệp vụ đã đạt; kiểm tra đủ 12 HTML, liên kết tài nguyên và cú pháp JavaScript đã đạt. Đã kiểm tra trình duyệt cho trang chủ, tìm kiếm, danh mục rỗng, kênh, trang xem, trình phát nhúng và phát MP4 trực tuyến tới hết video. Chưa hoàn tất kiểm thử thao tác trên giao diện sau đăng nhập và chọn MP4 cục bộ; các nghiệp vụ liên quan đã được kiểm thử tự động ở tầng xử lý. Cần thử thêm responsive trên điện thoại thực tế trước khi chụp ảnh kết quả báo cáo.
+26 kiểm thử nghiệp vụ đã đạt; ở đợt kiểm tra này, kiểm tra đủ 12 HTML, liên kết tài nguyên và cú pháp JavaScript đã đạt. Đã kiểm tra trình duyệt cho trang chủ, tìm kiếm, danh mục rỗng, kênh, trang xem, trình phát nhúng và phát MP4 trực tuyến tới hết video. Chưa hoàn tất kiểm thử thao tác trên giao diện sau đăng nhập và chọn MP4 cục bộ; các nghiệp vụ liên quan đã được kiểm thử tự động ở tầng xử lý. Cần thử thêm responsive trên điện thoại thực tế trước khi chụp ảnh kết quả báo cáo.
 
 
 ### Duyệt video trước khi công khai
 
 - Tài khoản người dùng gửi link YouTube hoặc MP4: video ở trạng thái **Chờ duyệt**, chỉ chủ kênh và Admin xem trước được. Không tính lượt xem hay ghi lịch sử khi xem trước.
-- Vào **Admin → Quản lý video**, lọc **Chờ duyệt**, bấm **Xem để duyệt**, rồi chọn **Duyệt** hoặc **Từ chối**. Chỉ video đã duyệt và không bị ẩn mới xuất hiện trên trang công khai. Video mẫu và trạng thái cũ được giữ nguyên.
+- Vào **Admin → Duyệt video** (`admin/duyet-video.html`). Trang này chỉ liệt kê video chờ duyệt, ưu tiên video gửi trước. Bấm **Xem để duyệt** rồi chọn **Duyệt** hoặc **Từ chối**, hoặc xử lý trực tiếp tại hàng chờ. Trang **Video** vẫn liệt kê mọi trạng thái, có tìm kiếm và bộ lọc; thao tác duy nhất với từng video là **Xóa**. Bản này có 13 trang HTML. Chỉ video đã duyệt và không bị ẩn mới xuất hiện trên trang công khai. Video mẫu và trạng thái cũ được giữ nguyên.
 - Nếu bị từ chối, chủ kênh có thể chỉnh thông tin và **Gửi duyệt lại** trong **Video của tôi**. Đây là mô phỏng bằng LocalStorage/IndexedDB trên cùng trình duyệt và cùng địa chỉ website, không đồng bộ giữa các máy và không thay thế phân quyền máy chủ.

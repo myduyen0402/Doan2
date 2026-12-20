@@ -3,7 +3,11 @@ const {spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'../dist');
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)):path.join(dir,e.name));}
 const all=files(root),pages=all.filter(p=>p.endsWith('.html')),controllers=new Set();
-assert.equal(pages.length,12,'Cần đủ 12 trang HTML');
+assert.equal(pages.length,13,'Cần đủ 13 trang HTML');
+const reviewPage=fs.readFileSync(path.join(root,'admin','duyet-video.html'),'utf8');
+assert.match(reviewPage,/<body[^>]*data-page="admin-review"[^>]*data-private="admin"[^>]*data-admin="true"/);
+assert.match(reviewPage,/src="..\/assets\/js\/trang-quan-tri\.js"/);
+assert.match(fs.readFileSync(path.join(root,'assets','js','giao-dien.js'),'utf8'),/\['Duyệt video','admin\/duyet-video\.html'/);
 for(const filename of pages){
   const html=fs.readFileSync(filename,'utf8');
   for(const pattern of [/<html lang="vi">/,/name="viewport"/,/id="noi-dung"/,/id="app-dialog"/])assert.match(html,pattern);

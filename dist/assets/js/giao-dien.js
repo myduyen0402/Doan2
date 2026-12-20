@@ -2,7 +2,7 @@
   'use strict';
   const V = g.VideoShare, body = document.body;
   const BASE = new URL(body.dataset.depth === '1' ? '../' : './', g.location.href);
-  const paths = ['index.html','tim-kiem.html','xem-video.html','kenh.html','dang-nhap.html','dang-ky.html','thu-vien.html','tai-video.html','video-cua-toi.html','tai-khoan.html','admin/index.html','admin/dang-nhap.html'];
+  const paths = ['index.html','tim-kiem.html','xem-video.html','kenh.html','dang-nhap.html','dang-ky.html','thu-vien.html','tai-video.html','video-cua-toi.html','tai-khoan.html','admin/index.html','admin/duyet-video.html','admin/dang-nhap.html'];
   const iconPaths = {menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',home:'<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',library:'<path d="M4 4v16M9 4v16M14 4v16M18 5l3 14"/>',upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/>',video:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',like:'<path d="M8 10 12 3c3 0 2 5 2 6h5c2 0 2 2 1 5l-2 6H8zM3 10h5v10H3z"/>',dislike:'<path d="m8 14 4 7c3 0 2-5 2-6h5c2 0 2-2 1-5l-2-6H8zM3 4h5v10H3z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/>',admin:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/>',comment:'<path d="M3 3h18v14H8l-5 4z"/>',close:'<path d="m5 5 14 14M19 5 5 19"/>',play:'<path d="m7 3 14 9-14 9z"/>'};
   function h(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
@@ -36,7 +36,7 @@
   function empty(title, detail, action = null) { return h('div',{class:'empty'},h('h2',{text:title}),h('p',{text:detail}),action); }
   function toast(message, error = false) { const box = document.getElementById('app-message'); box.hidden = false; box.className = 'notice app-message' + (error ? ' error' : ''); box.setAttribute('role',error ? 'alert' : 'status'); box.replaceChildren(h('span',{text:message}),h('button',{type:'button',class:'icon-button','aria-label':'Đóng thông báo',onclick:()=>{box.hidden=true;}},icon('close'))); }
   function safeReturn(input, adminOnly = false) {
-    try { const u = new URL(input || (adminOnly ? 'admin/index.html' : 'index.html'),BASE), relative = u.pathname.slice(BASE.pathname.length); if (u.origin !== BASE.origin || !u.pathname.startsWith(BASE.pathname) || !paths.includes(relative) || /dang-(nhap|ky)\.html$/.test(relative)) throw new Error(); if (relative.startsWith('admin/') && V.XuLyTaiKhoan.hienTai()?.vaiTro !== 'admin') throw new Error(); if (adminOnly && relative !== 'admin/index.html') throw new Error(); return u.href; }
+    try { const u = new URL(input || (adminOnly ? 'admin/index.html' : 'index.html'),BASE), relative = u.pathname.slice(BASE.pathname.length); if (u.origin !== BASE.origin || !u.pathname.startsWith(BASE.pathname) || !paths.includes(relative) || /dang-(nhap|ky)\.html$/.test(relative)) throw new Error(); if (relative.startsWith('admin/') && V.XuLyTaiKhoan.hienTai()?.vaiTro !== 'admin') throw new Error(); if (adminOnly && !['admin/index.html','admin/duyet-video.html'].includes(relative)) throw new Error(); return u.href; }
     catch (_) { return url(adminOnly ? 'admin/index.html' : 'index.html'); }
   }
   function login(admin = false) { g.location.href = url(admin ? 'admin/dang-nhap.html' : 'dang-nhap.html',{next:g.location.href}); }
@@ -111,7 +111,7 @@
   }
   function sidebar() {
     const admin = body.dataset.admin === 'true', page=body.dataset.page;
-    const links=admin?[['Tổng quan','admin/index.html','admin','admin'],['Video','admin/index.html?muc=video','admin','video'],['Người dùng','admin/index.html?muc=nguoi-dung','user','users'],['Bình luận','admin/index.html?muc=binh-luan','comment','comments']]:[['Trang chủ','index.html','home','home'],['Thư viện','thu-vien.html','library','library'],['Tải video lên','tai-video.html','upload','upload'],['Video của tôi','video-cua-toi.html','video','mine']];
+    const links=admin?[['Tổng quan','admin/index.html','admin','admin'],['Video','admin/index.html?muc=video','admin','video'],['Duyệt video','admin/duyet-video.html','video','admin-review'],['Người dùng','admin/index.html?muc=nguoi-dung','user','users'],['Bình luận','admin/index.html?muc=binh-luan','comment','comments']]:[['Trang chủ','index.html','home','home'],['Thư viện','thu-vien.html','library','library'],['Tải video lên','tai-video.html','upload','upload'],['Video của tôi','video-cua-toi.html','video','mine']];
     const nav=h('nav',{'aria-label':admin?'Điều hướng quản trị':'Điều hướng chính'});
     for(const[label,path,name,key]of links){const link=h('a',{href:url(path)},icon(name),label);if(!admin&&key===page)link.setAttribute('aria-current','page');nav.append(link);}
     if(admin)nav.append(h('hr',{class:'divider'}),h('a',{href:url('index.html')},icon('home'),'Về website'));
