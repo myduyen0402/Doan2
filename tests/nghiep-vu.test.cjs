@@ -28,6 +28,23 @@ const registration = extra => ({tenDangNhap:'sinhvien',hoTen:'Sinh Viên',email:
 const metadata = extra => ({tieuDe:'Video thử nghiệm',moTa:'Mô tả',danhMuc:'Học tập',anhThuNho:'',tenTepGoc:'thu-nghiem.mp4',...extra});
 const profile = extra => ({hoTen:'Nguyễn Vũ',email:'vu@example.com',tenKenh:'Kênh của Vũ',moTa:'',anhDaiDien:'',anhKenh:'',...extra});
 
+// Mỗi ca tạo bản ghi cần thiết trong kho bộ nhớ, không phụ thuộc danh mục trình diễn.
+function publishedVideo(a, owner = 'vudemo') {
+  a.login(owner);
+  const id = a.V.XuLyVideo.taiLen(metadata());
+  a.login('admin','Admin123',true);
+  a.V.XuLyQuanTri.video(id,'duyet');
+  a.V.XuLyTaiKhoan.dangXuat();
+  assert.ok(a.V.XuLyVideo.danhSach().some(v=>v.maVideo===id),'Video kiểm thử phải công khai');
+  return id;
+}
+function addedComment(a, id, text) {
+  a.V.XuLyTuongTac.binhLuan(id,text);
+  const row = a.read().BinhLuan.find(r=>r.maVideo===id&&r.noiDung===text);
+  assert.ok(row,'Bình luận kiểm thử phải tồn tại');
+  return row.maBinhLuan;
+}
+
 test('Đồng bộ video sửa trong code, giữ tài khoản, video tự thêm và tương tác',()=>{
   const a=app();a.login();
   const personal=a.V.XuLyVideo.taiLen(metadata()),seed=a.V.duLieuMau(),sample=seed.Video[0].maVideo;
@@ -60,7 +77,10 @@ test('Dữ liệu trình duyệt cũ được đồng bộ một lần; lỗi gh
 test('Dữ liệu đầu có 7 thực thể; mỗi tài khoản có đúng một kênh; ẩn video khỏi danh sách công khai',()=>{
   const a=app(),d=a.read(); for(const name of tables)assert.ok(Array.isArray(d[name]));
   for(const u of d.NguoiDung)assert.equal(d.Kenh.filter(k=>k.maNguoiDung===u.maNguoiDung).length,1);
-  assert.equal(a.V.XuLyVideo.danhSach().length,50); assert.ok(!a.V.XuLyVideo.danhSach().some(v=>v.maVideo==='VD_AN'));
+  assert.equal(a.V.XuLyVideo.danhSach().length,50);
+  const id=d.Video[0].maVideo; a.login('admin','Admin123',true); a.V.XuLyQuanTri.video(id,'an');
+  assert.equal(a.read().Video.find(v=>v.maVideo===id).trangThai,'AN');
+  assert.equal(a.V.XuLyVideo.danhSach().length,49); assert.ok(!a.V.XuLyVideo.danhSach().some(v=>v.maVideo===id));
   assert.equal(a.V.KhoDuLieu.kiemTra(d),d);
 });
 test('Bộ video Việt có đủ 50 link đã xác minh, 10 danh mục và ảnh bìa đúng mã video',async()=>{
@@ -126,33 +146,41 @@ test('Không báo đăng nhập thành công khi trình duyệt chặn lưu phi�
   const a=app(); a.sessionStorage.blockWrite=true; assert.throws(()=>a.login(),e=>e.code==='STORAGE'); assert.equal(a.V.XuLyTaiKhoan.hienTai(),null);
 });
 test('Khách mở video công khai tăng lượt mở nhưng không ghi lịch sử hoặc cho tương tác',()=>{
-  const a=app(),before=a.read(); a.V.XuLyVideo.moXem('VD_FLOWER'); const after=a.read();
-  assert.equal(after.Video.find(v=>v.maVideo==='VD_FLOWER').luotXem,before.Video.find(v=>v.maVideo==='VD_FLOWER').luotXem+1); assert.deepEqual(after.LichSuXem,before.LichSuXem);
-  unchanged(a,()=>a.V.XuLyTuongTac.danhGia('VD_FLOWER','THICH'),'AUTH'); unchanged(a,()=>a.V.XuLyVideo.moXem('VD_AN'),'NOT_FOUND');
+  const a=app(),id=publishedVideo(a),hidden=publishedVideo(a);
+  a.login('admin','Admin123',true); a.V.XuLyQuanTri.video(hidden,'an'); a.V.XuLyTaiKhoan.dangXuat();
+  const before=a.read(); a.V.XuLyVideo.moXem(id); const after=a.read();
+  assert.equal(after.Video.find(v=>v.maVideo===id).luotXem,before.Video.find(v=>v.maVideo===id).luotXem+1); assert.deepEqual(after.LichSuXem,before.LichSuXem);
+  unchanged(a,()=>a.V.XuLyTuongTac.danhGia(id,'THICH'),'AUTH'); unchanged(a,()=>a.V.XuLyVideo.moXem(hidden),'NOT_FOUND');
 });
 test('Mở lại video cập nhật một lịch sử và giữ tiến độ HTML5 đã biết',()=>{
-  const a=app(); a.login(); a.V.bayGio=()=> '2026-10-24T12:00:00.000Z'; a.V.XuLyVideo.moXem('VD_FLOWER'); a.V.XuLyVideo.luuTienDo('VD_FLOWER',12.25);
-  a.V.bayGio=()=> '2026-10-24T13:00:00.000Z'; a.V.XuLyVideo.moXem('VD_FLOWER'); const rows=a.read().LichSuXem.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo==='VD_FLOWER');
+  const a=app(),id=publishedVideo(a); a.login(); a.V.bayGio=()=> '2026-10-24T12:00:00.000Z'; a.V.XuLyVideo.moXem(id); a.V.XuLyVideo.luuTienDo(id,12.25);
+  a.V.bayGio=()=> '2026-10-24T13:00:00.000Z'; a.V.XuLyVideo.moXem(id); const rows=a.read().LichSuXem.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===id);
   assert.equal(rows.length,1); assert.equal(rows[0].tienDoXem,12.25); assert.equal(rows[0].thoiGianXem,'2026-10-24T13:00:00.000Z');
-  const before=a.raw(); a.V.XuLyVideo.luuTienDo('VD_FLOWER',NaN); a.V.XuLyVideo.luuTienDo('VD_FLOWER',-1); assert.equal(a.raw(),before);
+  const before=a.raw(); a.V.XuLyVideo.luuTienDo(id,NaN); a.V.XuLyVideo.luuTienDo(id,-1); assert.equal(a.raw(),before);
 });
 test('Thích và không thích loại trừ nhau; xem sau hoạt động độc lập',()=>{
-  const a=app(); a.login(); a.V.XuLyTuongTac.danhGia('VD_BUNNY','KHONG_THICH');
-  let rows=a.read().TuongTac.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo==='VD_BUNNY'); assert.deepEqual(rows.map(r=>r.loaiTuongTac).sort(),['KHONG_THICH','XEM_SAU']);
-  a.V.XuLyTuongTac.danhGia('VD_BUNNY','KHONG_THICH'); rows=a.read().TuongTac.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo==='VD_BUNNY'); assert.deepEqual(rows.map(r=>r.loaiTuongTac),['XEM_SAU']);
-  a.V.XuLyTuongTac.xemSau('VD_BUNNY'); assert.equal(a.read().TuongTac.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo==='VD_BUNNY').length,0);
+  const a=app(),id=publishedVideo(a); a.login();
+  a.V.XuLyTuongTac.danhGia(id,'THICH'); a.V.XuLyTuongTac.xemSau(id); a.V.XuLyTuongTac.danhGia(id,'KHONG_THICH');
+  let rows=a.read().TuongTac.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===id); assert.deepEqual(rows.map(r=>r.loaiTuongTac).sort(),['KHONG_THICH','XEM_SAU']);
+  a.V.XuLyTuongTac.danhGia(id,'KHONG_THICH'); rows=a.read().TuongTac.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===id); assert.deepEqual(rows.map(r=>r.loaiTuongTac),['XEM_SAU']);
+  a.V.XuLyTuongTac.xemSau(id); assert.equal(a.read().TuongTac.filter(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===id).length,0);
 });
 test('Video ẩn chặn tương tác mới và sửa/xóa bình luận; cho bỏ thích cũ của chính mình',()=>{
-  const a=app(); a.login('admin','Admin123',true); a.V.XuLyQuanTri.video('VD_FLOWER','an'); a.login();
-  unchanged(a,()=>a.V.XuLyTuongTac.danhGia('VD_FLOWER','THICH'),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.xemSau('VD_FLOWER'),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.binhLuan('VD_FLOWER','Mới'),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.xoaBinhLuan('BL3'),'NOT_FOUND');
-  a.V.XuLyTuongTac.bo('VD_FLOWER','THICH'); assert.ok(!a.read().TuongTac.some(r=>r.maNguoiDung==='ND_VU'&&r.maVideo==='VD_FLOWER'&&r.loaiTuongTac==='THICH')); assert.ok(a.read().TuongTac.some(r=>r.maNguoiDung==='ND_PHIM'&&r.maVideo==='VD_FLOWER'));
+  const a=app(),id=publishedVideo(a);
+  a.login(); const commentId=addedComment(a,id,'Bình luận của mình'); a.V.XuLyTuongTac.danhGia(id,'THICH');
+  a.login('videomau'); a.V.XuLyTuongTac.danhGia(id,'THICH');
+  a.login('admin','Admin123',true); a.V.XuLyQuanTri.video(id,'an'); a.login();
+  unchanged(a,()=>a.V.XuLyTuongTac.danhGia(id,'THICH'),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.xemSau(id),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.binhLuan(id,'Mới'),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.binhLuan(id,'Sửa',commentId),'NOT_FOUND'); unchanged(a,()=>a.V.XuLyTuongTac.xoaBinhLuan(commentId),'NOT_FOUND');
+  a.V.XuLyTuongTac.bo(id,'THICH'); assert.ok(!a.read().TuongTac.some(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===id&&r.loaiTuongTac==='THICH')); assert.ok(a.read().TuongTac.some(r=>r.maNguoiDung==='ND_MAU'&&r.maVideo===id));
 });
 test('Bình luận kiểm tra rỗng, giới hạn và quyền tác giả khi thêm/sửa/xóa',()=>{
-  const a=app(); a.login(); for(const text of ['   ','a'.repeat(1001)])unchanged(a,()=>a.V.XuLyTuongTac.binhLuan('VD_BUNNY',text),'VALIDATION');
-  unchanged(a,()=>a.V.XuLyTuongTac.binhLuan('VD_BUNNY','Sửa người khác','BL2'),'FORBIDDEN'); unchanged(a,()=>a.V.XuLyTuongTac.xoaBinhLuan('BL2'),'FORBIDDEN');
-  a.V.XuLyTuongTac.binhLuan('VD_BUNNY','  Cảm ơn  ','BL1'); assert.equal(a.read().BinhLuan.find(r=>r.maBinhLuan==='BL1').noiDung,'Cảm ơn');
-  a.V.XuLyTuongTac.binhLuan('VD_BUNNY','<img src=x onerror=alert(1)>'); assert.ok(a.read().BinhLuan.some(r=>r.noiDung==='<img src=x onerror=alert(1)>'));
-  a.V.XuLyTuongTac.xoaBinhLuan('BL1'); assert.ok(!a.read().BinhLuan.some(r=>r.maBinhLuan==='BL1'));
+  const a=app(),id=publishedVideo(a);
+  a.login('videomau'); const otherComment=addedComment(a,id,'Bình luận người khác');
+  a.login(); const ownComment=addedComment(a,id,'Bình luận của mình'); for(const text of ['   ','a'.repeat(1001)])unchanged(a,()=>a.V.XuLyTuongTac.binhLuan(id,text),'VALIDATION');
+  unchanged(a,()=>a.V.XuLyTuongTac.binhLuan(id,'Sửa người khác',otherComment),'FORBIDDEN'); unchanged(a,()=>a.V.XuLyTuongTac.xoaBinhLuan(otherComment),'FORBIDDEN');
+  a.V.XuLyTuongTac.binhLuan(id,'  Cảm ơn  ',ownComment); assert.equal(a.read().BinhLuan.find(r=>r.maBinhLuan===ownComment).noiDung,'Cảm ơn');
+  a.V.XuLyTuongTac.binhLuan(id,'<img src=x onerror=alert(1)>'); assert.ok(a.read().BinhLuan.some(r=>r.noiDung==='<img src=x onerror=alert(1)>'));
+  a.V.XuLyTuongTac.xoaBinhLuan(ownComment); assert.ok(!a.read().BinhLuan.some(r=>r.maBinhLuan===ownComment)); assert.ok(a.read().BinhLuan.some(r=>r.maBinhLuan===otherComment));
 });
 test('Đăng ký kênh không trùng, không tự đăng ký và hủy không ảnh hưởng người khác',()=>{
   const a=app(); a.login(); a.V.XuLyKenh.dangKy('K_PHIM'); a.V.XuLyKenh.dangKy('K_PHIM'); assert.equal(a.read().DangKyKenh.filter(r=>r.maNguoiDung==='ND_VU'&&r.maKenh==='K_PHIM').length,1);
@@ -240,14 +268,14 @@ test('Lỗi lưu tệp không tạo metadata dở dang; lỗi metadata dọn t�
 });
 
 test('Sửa video kiểm tra chủ sở hữu, chỉ sửa metadata và giữ trạng thái ẩn của Admin',()=>{
-  const a=app(); a.login('admin','Admin123',true); a.V.XuLyQuanTri.video('VD_CUC_BO','an'); a.login(); unchanged(a,()=>a.V.XuLyVideo.sua('VD_BUNNY',metadata()),'FORBIDDEN');
-  const before=a.read().Video.find(v=>v.maVideo==='VD_CUC_BO'); a.V.XuLyVideo.sua('VD_CUC_BO',metadata({tieuDe:'Tiêu đề mới',maKenh:'K_ADMIN',luotXem:9999,trangThai:'HIEN_THI',duongDanVideo:'https://x.example/a.mp4'})); const after=a.read().Video.find(v=>v.maVideo==='VD_CUC_BO');
-  assert.equal(after.tieuDe,'Tiêu đề mới'); for(const key of ['maVideo','maKenh','trangThai','luotXem','ngayDang','duongDanVideo','tenTepGoc'])assert.equal(after[key],before[key]);
+  const a=app(),id=publishedVideo(a),otherVideo=publishedVideo(a,'videomau'); a.login('admin','Admin123',true); a.V.XuLyQuanTri.video(id,'an'); a.login(); unchanged(a,()=>a.V.XuLyVideo.sua(otherVideo,metadata()),'FORBIDDEN');
+  const before=a.read().Video.find(v=>v.maVideo===id); a.V.XuLyVideo.sua(id,metadata({tieuDe:'Tiêu đề mới',maKenh:'K_ADMIN',luotXem:9999,trangThai:'HIEN_THI',duongDanVideo:'https://x.example/a.mp4'})); const after=a.read().Video.find(v=>v.maVideo===id);
+  assert.equal(before.trangThai,'AN'); assert.equal(after.tieuDe,'Tiêu đề mới'); for(const key of ['maVideo','maKenh','trangThai','luotXem','ngayDang','duongDanVideo','tenTepGoc'])assert.equal(after[key],before[key]);
 });
 test('Chủ video xóa toàn bộ tham chiếu của các tài khoản và giữ video khác',()=>{
-  const a=app(); a.login(); a.V.XuLyVideo.moXem('VD_CUC_BO'); a.V.XuLyTuongTac.binhLuan('VD_CUC_BO','Thử'); a.V.XuLyTuongTac.xemSau('VD_CUC_BO');
-  a.login('videomau'); a.V.XuLyVideo.moXem('VD_CUC_BO'); a.V.XuLyTuongTac.danhGia('VD_CUC_BO','THICH'); a.V.XuLyTuongTac.binhLuan('VD_CUC_BO','Khác'); unchanged(a,()=>a.V.XuLyVideo.xoa('VD_CUC_BO'),'FORBIDDEN');
-  a.login(); a.V.XuLyVideo.xoa('VD_CUC_BO'); const d=a.read(); for(const name of ['Video','BinhLuan','TuongTac','LichSuXem'])assert.ok(!d[name].some(r=>r.maVideo==='VD_CUC_BO')); assert.ok(d.Video.some(v=>v.maVideo==='VD_BUNNY'));
+  const a=app(),id=publishedVideo(a),otherVideo=publishedVideo(a,'videomau'); a.login(); a.V.XuLyVideo.moXem(id); a.V.XuLyTuongTac.binhLuan(id,'Thử'); a.V.XuLyTuongTac.xemSau(id);
+  a.login('videomau'); a.V.XuLyVideo.moXem(id); a.V.XuLyTuongTac.danhGia(id,'THICH'); a.V.XuLyTuongTac.binhLuan(id,'Khác'); unchanged(a,()=>a.V.XuLyVideo.xoa(id),'FORBIDDEN');
+  a.login(); a.V.XuLyVideo.xoa(id); const d=a.read(); for(const name of ['Video','BinhLuan','TuongTac','LichSuXem'])assert.ok(!d[name].some(r=>r.maVideo===id)); assert.ok(d.Video.some(v=>v.maVideo===otherVideo));
 });
 test('Hồ sơ cập nhật hai ảnh độc lập, không đổi định danh, mật khẩu và vai trò',()=>{
   const a=app(); a.login(); const old=a.read().NguoiDung.find(u=>u.maNguoiDung==='ND_VU');
@@ -260,30 +288,37 @@ test('Email trùng, ảnh sai hoặc hết dung lượng khiến cả hồ sơ v
   a.localStorage.blockWrite=true; unchanged(a,()=>a.V.XuLyTaiKhoan.capNhat(profile({hoTen:'Chưa lưu'})),'STORAGE');
 });
 test('Xóa lịch sử cá nhân không ảnh hưởng tài khoản khác hoặc số lượt mở video',()=>{
-  const a=app(); a.login('videomau'); a.V.XuLyVideo.moXem('VD_FLOWER'); a.login(); const views=a.read().Video.map(v=>v.luotXem);
-  a.V.XuLyLichSu.xoa('VD_FLOWER'); assert.ok(!a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_VU'&&r.maVideo==='VD_FLOWER')); a.V.XuLyLichSu.xoaTatCa(); assert.ok(!a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_VU')); assert.ok(a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_MAU')); assert.deepEqual(a.read().Video.map(v=>v.luotXem),views);
+  const a=app(),id=publishedVideo(a),second=publishedVideo(a); a.login('videomau'); a.V.XuLyVideo.moXem(id); a.login(); a.V.XuLyVideo.moXem(id); a.V.XuLyVideo.moXem(second); const views=a.read().Video.map(v=>v.luotXem);
+  a.V.XuLyLichSu.xoa(id); assert.ok(!a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===id)); assert.ok(a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_VU'&&r.maVideo===second)); a.V.XuLyLichSu.xoaTatCa(); assert.ok(!a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_VU')); assert.ok(a.read().LichSuXem.some(r=>r.maNguoiDung==='ND_MAU'&&r.maVideo===id)); assert.deepEqual(a.read().Video.map(v=>v.luotXem),views);
 });
 test('Quản trị từ chối Khách và User; tài khoản bị khóa mất quyền ngay',()=>{
-  const a=app(); unchanged(a,()=>a.V.XuLyQuanTri.video('VD_BUNNY','an'),'AUTH'); a.login(); unchanged(a,()=>a.V.XuLyQuanTri.video('VD_BUNNY','an'),'FORBIDDEN'); unchanged(a,()=>a.V.XuLyQuanTri.taiKhoan('ND_MAU'),'FORBIDDEN'); unchanged(a,()=>a.V.XuLyQuanTri.binhLuan('BL2'),'FORBIDDEN'); assert.throws(()=>a.V.XuLyQuanTri.thongKe(),e=>e.code==='FORBIDDEN');
-  a.V.KhoDuLieu.giaoDich(d=>{d.NguoiDung.find(u=>u.maNguoiDung==='ND_VU').trangThai='NGUNG_HOAT_DONG';}); assert.equal(a.V.XuLyTaiKhoan.hienTai(),null); unchanged(a,()=>a.V.XuLyTuongTac.xemSau('VD_BUNNY'),'AUTH');
+  const a=app(),id=publishedVideo(a); a.login('videomau'); const commentId=addedComment(a,id,'Bình luận cần quyền quản trị'); a.V.XuLyTaiKhoan.dangXuat(); unchanged(a,()=>a.V.XuLyQuanTri.video(id,'an'),'AUTH'); a.login(); unchanged(a,()=>a.V.XuLyQuanTri.video(id,'an'),'FORBIDDEN'); unchanged(a,()=>a.V.XuLyQuanTri.taiKhoan('ND_MAU'),'FORBIDDEN'); unchanged(a,()=>a.V.XuLyQuanTri.binhLuan(commentId),'FORBIDDEN'); assert.throws(()=>a.V.XuLyQuanTri.thongKe(),e=>e.code==='FORBIDDEN');
+  a.V.KhoDuLieu.giaoDich(d=>{d.NguoiDung.find(u=>u.maNguoiDung==='ND_VU').trangThai='NGUNG_HOAT_DONG';}); assert.equal(a.V.XuLyTaiKhoan.hienTai(),null); unchanged(a,()=>a.V.XuLyTuongTac.xemSau(id),'AUTH');
 });
 test('Admin ẩn/hiện giữ dữ liệu, khóa/mở tài khoản và không tự khóa',()=>{
-  const a=app(); a.login('admin','Admin123',true); const old=a.read(); a.V.XuLyQuanTri.video('VD_BUNNY','an'); const hidden=a.read(); assert.equal(hidden.Video.length,old.Video.length); assert.deepEqual(hidden.BinhLuan,old.BinhLuan); assert.deepEqual(hidden.TuongTac,old.TuongTac); assert.ok(!a.V.XuLyVideo.danhSach().some(v=>v.maVideo==='VD_BUNNY'));
-  a.V.XuLyQuanTri.video('VD_BUNNY','hien'); assert.ok(a.V.XuLyVideo.danhSach().some(v=>v.maVideo==='VD_BUNNY')); unchanged(a,()=>a.V.XuLyQuanTri.taiKhoan('ND_ADMIN'),'FORBIDDEN'); a.V.XuLyQuanTri.taiKhoan('ND_VU'); assert.equal(a.read().NguoiDung.find(u=>u.maNguoiDung==='ND_VU').trangThai,'NGUNG_HOAT_DONG'); a.V.XuLyQuanTri.taiKhoan('ND_VU'); assert.equal(a.read().NguoiDung.find(u=>u.maNguoiDung==='ND_VU').trangThai,'HOAT_DONG');
+  const a=app(),id=publishedVideo(a);
+  a.login(); addedComment(a,id,'Bình luận phải được giữ'); a.V.XuLyTuongTac.danhGia(id,'THICH');
+  a.login('admin','Admin123',true); const old=a.read(); a.V.XuLyQuanTri.video(id,'an'); const hidden=a.read(); assert.equal(hidden.Video.find(v=>v.maVideo===id).trangThai,'AN'); assert.equal(hidden.Video.length,old.Video.length); assert.deepEqual(hidden.BinhLuan,old.BinhLuan); assert.deepEqual(hidden.TuongTac,old.TuongTac); assert.ok(!a.V.XuLyVideo.danhSach().some(v=>v.maVideo===id));
+  a.V.XuLyQuanTri.video(id,'hien'); assert.ok(a.V.XuLyVideo.danhSach().some(v=>v.maVideo===id)); unchanged(a,()=>a.V.XuLyQuanTri.taiKhoan('ND_ADMIN'),'FORBIDDEN'); a.V.XuLyQuanTri.taiKhoan('ND_VU'); assert.equal(a.read().NguoiDung.find(u=>u.maNguoiDung==='ND_VU').trangThai,'NGUNG_HOAT_DONG'); a.V.XuLyQuanTri.taiKhoan('ND_VU'); assert.equal(a.read().NguoiDung.find(u=>u.maNguoiDung==='ND_VU').trangThai,'HOAT_DONG');
 });
 test('Admin xóa bình luận độc lập; xóa video cùng toàn bộ dữ liệu liên quan',()=>{
-  const a=app(); a.login('admin','Admin123',true); const old=a.read(); a.V.XuLyQuanTri.binhLuan('BL2'); assert.equal(a.read().BinhLuan.length,old.BinhLuan.length-1); assert.deepEqual(a.read().Video,old.Video); a.V.XuLyQuanTri.video('VD_BUNNY','xoa');
-  for(const name of ['Video','BinhLuan','TuongTac','LichSuXem'])assert.ok(!a.read()[name].some(r=>r.maVideo==='VD_BUNNY'));
+  const a=app(),id=publishedVideo(a),otherVideo=publishedVideo(a); a.login();
+  const toDelete=addedComment(a,otherVideo,'Chỉ xóa bình luận này');
+  const keptComment=addedComment(a,otherVideo,'Không xóa bình luận này');
+  addedComment(a,id,'Xóa theo video'); a.V.XuLyTuongTac.danhGia(id,'THICH'); a.V.XuLyVideo.moXem(id);
+  a.login('admin','Admin123',true); const old=a.read(); a.V.XuLyQuanTri.binhLuan(toDelete); assert.equal(a.read().BinhLuan.length,old.BinhLuan.length-1); assert.deepEqual(a.read().Video,old.Video); assert.ok(a.read().BinhLuan.some(r=>r.maVideo===id)); a.V.XuLyQuanTri.video(id,'xoa');
+  for(const name of ['Video','BinhLuan','TuongTac','LichSuXem'])assert.ok(!a.read()[name].some(r=>r.maVideo===id));
+  assert.ok(a.read().Video.some(v=>v.maVideo===otherVideo)); assert.ok(a.read().BinhLuan.some(r=>r.maBinhLuan===keptComment));
 });
 test('Thống kê đếm bản ghi hiện tại gồm video ẩn và xử lý danh sách trống',()=>{
-  const a=app(); a.login('admin','Admin123',true); const d=a.read(); assert.deepEqual(plain(a.V.XuLyQuanTri.thongKe()),{taiKhoan:d.NguoiDung.length,video:d.Video.length,binhLuan:d.BinhLuan.length,luotThich:d.TuongTac.filter(r=>r.loaiTuongTac==='THICH').length,luotXem:d.Video.reduce((s,v)=>s+v.luotXem,0)});
+  const a=app(),id=publishedVideo(a); a.login('admin','Admin123',true); a.V.XuLyQuanTri.video(id,'an'); const d=a.read(); assert.ok(d.Video.some(v=>v.maVideo===id&&v.trangThai==='AN')); assert.deepEqual(plain(a.V.XuLyQuanTri.thongKe()),{taiKhoan:d.NguoiDung.length,video:d.Video.length,binhLuan:d.BinhLuan.length,luotThich:d.TuongTac.filter(r=>r.loaiTuongTac==='THICH').length,luotXem:d.Video.reduce((s,v)=>s+v.luotXem,0)});
   a.V.KhoDuLieu.giaoDich(d=>{for(const name of ['Video','BinhLuan','TuongTac','LichSuXem'])d[name]=[];}); assert.deepEqual(plain(a.V.XuLyQuanTri.thongKe()),{taiKhoan:d.NguoiDung.length,video:0,binhLuan:0,luotThich:0,luotXem:0});
 });
 test('JSON lỗi hoặc sai quan hệ được giữ nguyên, không âm thầm thay dữ liệu mẫu',()=>{
   const a=app(); a.localStorage.setItem(a.V.KhoDuLieu.khoa,'{invalid'); assert.throws(()=>a.V.KhoDuLieu.doc(),e=>e.code==='DATA'); assert.equal(a.raw(),'{invalid'); const invalid=a.V.duLieuMau(); invalid.Kenh.pop(); a.localStorage.setItem(a.V.KhoDuLieu.khoa,JSON.stringify(invalid)); const before=a.raw(); assert.throws(()=>a.V.KhoDuLieu.doc(),e=>e.code==='DATA'); assert.equal(a.raw(),before);
 });
 test('Chặn đọc/ghi và giao dịch sai quan hệ không làm mất dữ liệu cũ',()=>{
-  const a=app(),before=a.raw(); a.localStorage.blockRead=true; assert.throws(()=>a.V.KhoDuLieu.doc(),e=>e.code==='STORAGE'); a.localStorage.blockRead=false; assert.equal(a.raw(),before); assert.throws(()=>a.V.KhoDuLieu.giaoDich(d=>{d.Video[0].duongDanVideo='blob:temporary';})); assert.equal(a.raw(),before); a.login(); a.localStorage.blockWrite=true; unchanged(a,()=>a.V.XuLyTuongTac.danhGia('VD_SINTEL','THICH'),'STORAGE');
+  const a=app(),id=publishedVideo(a),before=a.raw(); a.localStorage.blockRead=true; assert.throws(()=>a.V.KhoDuLieu.doc(),e=>e.code==='STORAGE'); a.localStorage.blockRead=false; assert.equal(a.raw(),before); assert.throws(()=>a.V.KhoDuLieu.giaoDich(d=>{d.Video[0].duongDanVideo='blob:temporary';})); assert.equal(a.raw(),before); a.login(); a.localStorage.blockWrite=true; unchanged(a,()=>a.V.XuLyTuongTac.danhGia(id,'THICH'),'STORAGE');
 });
 test('Tìm kiếm bỏ dấu và chuẩn hóa khoảng trắng',()=>{
   const a=app(); assert.equal(a.V.timKiem('  HỌC   LẬP trình ĐẸP  '),'hoc lap trinh dep'); assert.ok(a.V.timKiem('Thư viện phim mở').includes(a.V.timKiem('PHIM MO')));

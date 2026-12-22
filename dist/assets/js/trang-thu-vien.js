@@ -19,7 +19,7 @@
         if(available)info.append(h('p',{class:'meta',text:channel.tenKenh+' · '+U.number(video.luotXem)+' lượt mở'}));
         info.append(h('p',{class:'meta',text:tab==='lich-su'?'Đã xem lúc '+U.time(stamp):(tab==='xem-sau'?'Đã lưu ngày ':'Đã thích ngày ')+day}));
         if(available&&tab==='lich-su'&&typeof item.tienDoXem==='number'&&item.tienDoXem>0)info.append(h('p',{class:'meta',text:'Đã xem đến '+U.seconds(item.tienDoXem)}));
-        if(available&&video.loaiNguon==='CUC_BO')info.append(h('p',{class:'meta',text:'MP4 · Cần chọn lại tệp để phát'}));
+        if(available&&video.loaiNguon==='CUC_BO')info.append(h('p',{class:'meta',text:'MP4 · Trên thiết bị'}));
         const remove=U.button(tab==='lich-su'?'Xóa khỏi lịch sử':tab==='xem-sau'?'Bỏ khỏi Xem sau':'Bỏ thích',()=>{try{if(tab==='lich-su')V.XuLyLichSu.xoa(video.maVideo);else V.XuLyTuongTac.bo(video.maVideo,tab==='xem-sau'?'XEM_SAU':'THICH');render();U.toast('Đã cập nhật danh sách cá nhân.');}catch(e){U.actionError(e);}});
         main.append(h('article',{class:'list-row'},thumb,info,h('div',{class:'actions'},remove)));
       }
